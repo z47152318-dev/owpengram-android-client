@@ -1,0 +1,35 @@
+name: NovaGram APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+      - name: Rename
+        run: |
+          grep -rlI OwpenGram --include='*.xml' TMessagesProj*/src | xargs -r sed -i 's/OwpenGram/NovaGram/g'
+      - name: Key
+        env:
+          P: ${{ secrets.KEY_PASS }}
+        run: |
+          mkdir -p TMessagesProj/config
+          rm -f TMessagesProj/config/release.keystore
+          keytool -genkeypair -keystore TMessagesProj/config/release.keystore -alias novagram -keyalg RSA -keysize 2048 -validity 10000 -storepass "$P" -keypass "$P" -dname "CN=NovaGram"
+          sed -i '/^RELEASE_/d' gradle.properties
+          printf '\nRELEASE_KEY_ALIAS=novagram\nRELEASE_KEY_PASSWORD=%s\nRELEASE_STORE_PASSWORD=%s\n' "$P" "$P" >> gradle.properties
+      - name: Build
+        run: ./gradlew :TMessagesProj_AppStandalone:assembleStandalone --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NovaGram
+          path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
